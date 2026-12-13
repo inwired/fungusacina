@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fungusacina 3D package</title>
+<meta name="claude:search" content="An interactive 3D model of a smart mushroom package: a double-walled cardboard box with cotton insulation, a pomegranate peel film, an eggplant pH indicator window, microperforations and Arduino sensors. The model spins, can be dragged around, viewed full screen, and pulls apart into labelled parts as you scroll or move a slider. Like an exploded-view product diagram or an interactive science fair poster.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f7f2e9;--ink:#3b2b1f;--mute:#86735f;--line:#e7dccb;--card:#fffdf8;--acc:#7a2e6c;--accs:#f1e4ee;--kraft:#c49a6c;--ctl:#c7b9a6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+body.full{overflow:hidden}
+h1,h2,h3{line-height:1.08;margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+#view{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:radial-gradient(110% 85% at 50% 42%,#fffdf9 0%,#f6efe4 62%,#ece1d0 100%)}
+#view.full{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:50}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#cv:active{cursor:grabbing}
+#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#lines path{fill:none;stroke:var(--ink);stroke-width:1;opacity:.5}
+#lines circle{fill:#fffdf8;stroke:var(--ink);stroke-width:1.5}
+#lines circle.on{fill:var(--acc);stroke:var(--acc)}
+#lines circle.faint{opacity:.55}
+#labs{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;left:0;top:0;width:196px;padding:2px 0;background:none;border:0;text-align:left;pointer-events:auto;cursor:pointer;display:none}
+.lab.r{text-align:right}
+.lab b{display:block;font-size:15px;font-weight:700}
+.lab span{display:block;font-size:13px;color:var(--mute);line-height:1.3}
+.lab em{display:block;font-style:normal;font-size:13px;color:var(--acc);font-weight:600;margin-top:4px;line-height:1.35}
+.lab em:empty{display:none}
+.lab.solo span{display:none}
+.lab:hover b{color:var(--acc)}
+.lab.solo{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:0 8px 24px rgb(80 50 20/.1)}
+.dot{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:0;background:none;pointer-events:auto;cursor:pointer;display:none;left:0;top:0}
+#tip{position:absolute;left:0;top:0;padding:6px 11px;border-radius:8px;background:var(--ink);color:#fffdf8;font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none;display:none;z-index:5;box-shadow:0 4px 14px rgb(60 40 20/.2)}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);margin:0}
+.ctl{position:absolute;left:16px;right:16px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.ctl label{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;flex:1 1 200px;max-width:320px;background:rgb(255 253 248/.85);border:1px solid var(--line);border-radius:22px;padding:0 16px}
+.ctl input{flex:1;accent-color:var(--acc);height:42px}
+.ctl .b{height:44px;min-width:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600;cursor:pointer}
+.ctl .b:hover{border-color:var(--ctl)}
+.ctl .b[aria-pressed=true]{background:var(--accs);color:var(--acc);border-color:#dcc3d6}
+.ctl #whole.hl{background:var(--acc);color:#fff;border-color:var(--acc)}
+.hint{position:absolute;top:14px;left:16px;right:16px;font-size:13px;color:var(--mute);margin:0}
+@media(max-width:899px){.stage{grid-template-columns:minmax(0,1fr)}#view{height:58svh;z-index:3;border-bottom:1px solid var(--line)}.ctl{bottom:8px;left:8px;right:8px;gap:6px}.ctl label{flex-basis:100%;max-width:none}#zi,#zo{display:none}.ctl .b{padding:0 13px;flex:1 1 auto}.hint{display:none}}
+</style>
+<main class="stage">
+<div id="view">
+  <canvas id="cv" aria-label="3D model of the package. Drag to turn it."></canvas>
+  <svg id="lines" aria-hidden="true"></svg>
+  <div id="labs"></div>
+  <div id="tip" role="tooltip"></div>
+  <p id="load">Loading the 3D model…</p>
+  <p class="hint">Drag to turn · Ctrl + scroll or pinch to zoom · Hover a point to see what it is, click to select it</p>
+  <div class="ctl">
+    <label for="ex">Pull apart <input id="ex" type="range" min="0" max="100" value="0"></label>
+    <button class="b" id="whole">Whole prototype</button>
+    <button class="b" id="spin" aria-pressed="true">Spin</button>
+    <button class="b" id="zo" aria-label="Zoom out">−</button>
+    <button class="b" id="zi" aria-label="Zoom in">+</button>
+    <button class="b" id="fs">Full screen</button>
+  </div>
+</div>
+
+<div class="cards">
+<style>
+.cards{padding:0 clamp(16px,3vw,40px);border-left:1px solid var(--line);background:var(--bg)}
+.card{min-height:88vh;display:flex;flex-direction:column;justify-content:center;padding:40px 0;opacity:.4;transition:opacity .3s}
+.card.on{opacity:1}
+.card h2{font-size:clamp(26px,2.6vw,34px);font-weight:700;margin-bottom:6px}
+.card .m{color:var(--acc);font-weight:600;margin:0 0 14px}
+.card p{margin:0 0 12px;max-width:62ch}
+.card ol{margin:0 0 14px;padding-left:20px;max-width:62ch}
+.card li{margin-bottom:6px}
+.facts{display:flex;flex-wrap:wrap;gap:18px 28px;margin:8px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.facts div{display:flex;flex-direction:column}
+.facts dt{order:2;font-size:13px;color:var(--mute);max-width:16ch;line-height:1.3}
+.facts dd{margin:0;font-size:26px;font-weight:700;line-height:1.1}
+.intro h1{font-size:clamp(40px,4.4vw,52px);font-weight:700;letter-spacing:-.01em}
+.intro .team{color:var(--mute);font-size:14px;margin:6px 0 20px}
+.tip{font-size:14px;color:var(--mute);border-left:3px solid var(--kraft);padding-left:12px}
+@media(max-width:899px){.cards{border-left:0}.card{min-height:64svh;padding:28px 0}}
+</style>
+
+<section class="card intro on" data-part="">
+  <h1>Fungusacina</h1>
+  <p class="team">Team 10223 · STEM High School for Boys, 6th of October · Grade 11, 2026–2027</p>
+  <p>A smart, biodegradable package that keeps fresh white button mushrooms from browning and spoiling in Cairo supermarkets. The package has a double cardboard wall filled with recycled cotton, a pomegranate peel film that slows microbes, an eggplant pH indicator you can read through the lid, and five tiny pores that let the right amount of gas in and out.</p>
+  <p class="tip">Scroll to go through the parts one by one. Each one lifts out and the rest fade. Use the slider to pull the whole package apart, hover over a point to see what it is, or click any part on the model. The Whole prototype button brings you back to the full view, and Full screen shows only the model.</p>
+</section>
+
+<section class="card" data-part="outer">
+  <h2>Outer enclosure</h2>
+  <p class="m">B-C corrugated cardboard · 20 × 20 × 9 cm · 8 mm thick</p>
+  <p>The outer box was drawn as a cuboid dieline that left room for 2.5 cm of cotton between the two boxes. The net was copied onto cardboard and cut out. The filling between each pair of faces was removed with a box cutter so the net could fold into a closed box.</p>
+  <dl class="facts"><div><dd>0.98–1.18</dd><dt>m²K/W thermal resistance of each insulated wall</dt></div><div><dd>60–67%</dd><dt>less heat through a wall than a single cardboard sheet</dt></div></dl>
+</section>
+
+<section class="card" data-part="lid">
+  <h2>Lid and window</h2>
+  <p class="m">Corrugated cardboard · 4.5 × 3.5 cm opening</p>
+  <p>A 4.5 × 3.5 cm opening was cut in the lid so the freshness indicator can be checked without opening the package. The lid is the only side without cotton, so it has a lower thermal resistance than the walls and was calculated separately in the heat-load estimate.</p>
+  <dl class="facts"><div><dd>2.8–4.2 W</dd><dt>total heat load on the prototype at 20–30 °C</dt></div><div><dd>2.1–3.5 W</dd><dt>heat load of a real package without sensors</dt></div></dl>
+</section>
+
+<section class="card" data-part="perf">
+  <h2>Microperforations</h2>
+  <p class="m">5 pores · 1 mm diameter each · enlarged on the model</p>
+  <p>The pores create a modified atmosphere: the mushrooms use up oxygen and give off carbon dioxide, and the pores let just enough gas through to hold the target of 5% CO₂ and 10% O₂.</p>
+  <ol>
+    <li>Respiration of 0.1 kg of mushrooms at 20 °C: 7.7 mL/h of O₂ used and 7.4 mL/h of CO₂ produced.</li>
+    <li>Required pore area: 3.47 mm² for O₂ and 1.31 mm² for CO₂. The larger one, 3.47 mm², sets the design.</li>
+    <li>3.47 mm² divided into 1 mm pores gives 5 holes.</li>
+  </ol>
+  <dl class="facts"><div><dd>5.1% CO₂</dd><dt>stable level in the prototype’s headspace</dt></div><div><dd>16.6% O₂</dd><dt>in the prototype, against 1.0% in the control</dt></div></dl>
+</section>
+
+<section class="card" data-part="pvi">
+  <h2>Product validation indicator (PVI) film</h2>
+  <p class="m">Eggplant anthocyanin–starch film behind gauze</p>
+  <p>The purple anthocyanins from eggplant skin change colour as the pH inside the package shifts, so the film shows freshness at a glance.</p>
+  <ol>
+    <li>30 g of thin eggplant peel boiled for 30 min with 25 mL of ethanol and 4 g of citric acid, then filtered to a purple extract.</li>
+    <li>10 g of cornstarch, 100 mL of water and 5 g of honey (as a plasticizer) heated while stirring, then cooled for 10–15 min.</li>
+    <li>Extract mixed gently into the starch, spread on a tray and air-dried for 2 days.</li>
+    <li>Film fixed over the lid window with a piece of gauze bandage.</li>
+  </ol>
+  <p>Its colour was recorded with citric acid (pH 2–3.3) and with soap (pH 9–10) as acid and base references.</p>
+</section>
+
+<section class="card" data-part="cotton">
+  <h2>Recycled cotton insulation</h2>
+  <p class="m">2152 cm³ of recycled cotton · 2.5 cm layer</p>
+  <p>After the inner box was placed in the outer enclosure, cotton was packed into every gap between the two walls and under the base. It lowers the heat that reaches the mushrooms, which slows their respiration and decay.</p>
+  <dl class="facts"><div><dd>4.7 °C</dd><dt>colder inside the prototype than the control</dt></div><div><dd>0.038–0.055</dd><dt>W/m·K conductivity of the insulated walls</dt></div></dl>
+  <p class="tip">Recommended upgrade: vacuum insulation panels could make the walls 3–7 times more resistant to heat.</p>
+</section>
+
+<section class="card" data-part="inner">
+  <h2>Inner box</h2>
+  <p class="m">B-C corrugated cardboard · 15 × 15 × 6 cm · 8 mm thick</p>
+  <p>A 15 × 15 cm base and four 15 × 6 cm walls were cut from recycled cardboard. They were glued together with an MDF glue kit into a five-sided box that holds the mushrooms.</p>
+</section>
+
+<section class="card" data-part="wax">
+  <h2>Wax paper lining</h2>
+  <p class="m">Wax-coated paper · 585 cm²</p>
+  <p>Wax paper covers the inner side of the base and walls, facing the mushrooms. It stops moisture from soaking into the cardboard and weakening the package.</p>
+  <dl class="facts"><div><dd>88.3%</dd><dt>relative humidity in the prototype from day 2, no condensation</dt></div><div><dd>99.9%</dd><dt>in the control within 6 hours, with condensation</dt></div></dl>
+</section>
+
+<section class="card" data-part="pom">
+  <h2>Pomegranate peel film</h2>
+  <p class="m">Starch-based antioxidant and antimicrobial layer · 3 g of peels</p>
+  <ol>
+    <li>Peels cut thin, dried with tissues, then heat-dried for 5 hours at 60 °C.</li>
+    <li>Hard, dry peels crushed to a fine powder with a mortar and pestle.</li>
+    <li>Powder added to a starch solution made the same way as the PVI.</li>
+    <li>Poured as a thick layer on a tray and air-dried for 2 days.</li>
+  </ol>
+  <p>The film sits under the mushrooms and slows the growth of microbes such as Pseudomonas.</p>
+</section>
+
+<section class="card" data-part="mush">
+  <h2>Mushrooms</h2>
+  <p class="m">White button mushrooms (Agaricus bisporus) · about 0.1 kg</p>
+  <p>Fresh mushrooms are 85–95% water, have no waxy coating and breathe quickly, so they last only 1–3 days at room temperature. After the 5-day test:</p>
+  <dl class="facts"><div><dd>10.2%</dd><dt>weight lost in the prototype (20.4% in the control)</dt></div><div><dd>38.4</dd><dt>browning index in the prototype (104.3 in the control)</dt></div><div><dd>18.69</dd><dt>colour change ΔE (44.19 in the control)</dt></div></dl>
+</section>
+
+<section class="card" data-part="dht">
+  <h2>DHT22 sensor</h2>
+  <p class="m">Humidity and temperature · one in each package</p>
+  <p>The DHT22 measured humidity and temperature inside the prototype and the control. Blank or 0.0 readings were removed and the heat index was recalculated.</p>
+  <p class="tip">The sensors are only for testing. A package sold in stores would not include them.</p>
+</section>
+
+<section class="card" data-part="mq">
+  <h2>MQ135 sensor</h2>
+  <p class="m">Air quality (ppm) as an analog signal · one in each package</p>
+  <p>Both MQ135 sensors were warmed up and calibrated in clean air before testing. Readings from the warm-up period were discarded because they were abnormally high.</p>
+  <dl class="facts"><div><dd>37%</dd><dt>longer for the prototype to reach 10,000 ppm</dt></div><div><dd>0.75 W</dd><dt>heat from the sensors, mostly the MQ135 heater</dt></div></dl>
+</section>
+
+<section class="card" data-part="ard">
+  <h2>Arduino Uno</h2>
+  <p class="m">Stores the code and reads the sensor data</p>
+  <p>The package was left undisturbed for 5 days. Readings from both packages were sent to a laptop every 2 seconds, plotted as graphs and saved to Excel sheets.</p>
+</section>
+
+<section class="card" data-part="bb">
+  <h2>Breadboard</h2>
+  <p class="m">Solderless connections</p>
+  <p>The breadboard connects the jumper wires neatly between the sensors and the Arduino without any soldering.</p>
+</section>
+
+<section class="card" data-part="wires">
+  <h2>Jumper wires</h2>
+  <p class="m">One jumper kit</p>
+  <p>The jumpers carry power, ground and signal between the sensors, the breadboard and the Arduino. They pass over the wall into the inner box, where the sensors are mounted.</p>
+</section>
+
+
+<footer class="card" data-part="" style="min-height:40vh;opacity:1">
+  <p><b>Team 10223</b>: Abdel-Rahman Osama, Ahmed Ramadan, Eyad Mohsen, Mohammed Hossam</p>
+</footer>
+
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+const view=document.getElementById('view'),cv=document.getElementById('cv'),svg=document.getElementById('lines'),labs=document.getElementById('labs'),tip=document.getElementById('tip');
+if(!window.THREE||!THREE.OrbitControls||!THREE.RoundedBoxGeometry){document.getElementById('load').textContent='The 3D library could not load. Check your connection and reload.'}
+else{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+THREE.ColorManagement.legacyMode=false;
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.setClearColor(0,0);
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=.8;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+const S=new THREE.Scene();
+const pm=new THREE.PMREMGenerator(R);S.environment=pm.fromScene(new THREE.RoomEnvironment(),.04).texture;
+const cam=new THREE.PerspectiveCamera(32,1,1,800);
+const ctl=new THREE.OrbitControls(cam,cv);
+ctl.enableDamping=true;ctl.dampingFactor=.08;ctl.minDistance=8;ctl.maxDistance=220;ctl.maxPolarAngle=Math.PI*.49;ctl.autoRotateSpeed=.6;
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+S.add(new THREE.HemisphereLight(0xfffaf0,0x9a8672,.35));
+const sun=new THREE.DirectionalLight(0xfff4e6,1.5);sun.position.set(22,55,34);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=4;
+Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:1,far:180});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;S.add(sun);
+const gr=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.ShadowMaterial({opacity:.13}));gr.rotation.x=-Math.PI/2;gr.receiveShadow=true;S.add(gr);
+
+/* textures */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const aniso=R.capabilities.getMaxAnisotropy();
+const tx=(w,h,f,lin)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=aniso;if(!lin)t.encoding=THREE.sRGBEncoding;return t};
+const fibers=(g,w,h,cols,n,len)=>{for(let i=0;i<n;i++){g.strokeStyle=cols[i%cols.length];g.lineWidth=rnd(.5,1.6);const x=rnd(0,w),y=rnd(0,h);g.beginPath();g.moveTo(x,y);g.lineTo(x+rnd(-3,3),y+rnd(len*.3,len));g.stroke()}};
+const kraftT=tx(256,256,(g,w,h)=>{g.fillStyle='#bd8f5c';g.fillRect(0,0,w,h);fibers(g,w,h,['rgba(255,240,210,.09)','rgba(90,60,30,.08)'],1300,22)});
+const kraftB=tx(256,256,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);fibers(g,w,h,['rgba(255,255,255,.25)','rgba(0,0,0,.25)'],1600,18)},1);
+const flute=(g,L,T,bump)=>{g.fillStyle=bump?'#555':'#b07f50';g.fillRect(0,0,L,T);
+  [[T/4,T/4-2.2],[3*T/4,T/4-2.2]].forEach(([c,a])=>{g.beginPath();for(let x=0;x<=L;x++){const y=c+a*Math.sin(x/L*Math.PI*2*5);x?g.lineTo(x,y):g.moveTo(x,y)}g.strokeStyle=bump?'#fff':'#d8b386';g.lineWidth=2.4;g.stroke()});
+  g.fillStyle=bump?'#fff':'#dcb889';g.fillRect(0,0,L,2.5);g.fillRect(0,T/2-1.25,L,2.5);g.fillRect(0,T-2.5,L,2.5)};
+const fluteH=tx(128,32,g=>flute(g,128,32)),fluteV=tx(32,128,g=>{g.translate(32,0);g.rotate(Math.PI/2);flute(g,128,32)});
+const fluteHB=tx(128,32,g=>flute(g,128,32,1),1),fluteVB=tx(32,128,g=>{g.translate(32,0);g.rotate(Math.PI/2);flute(g,128,32,1)},1);
+const cottonT=tx(256,256,(g,w,h)=>{g.fillStyle='#f7f6f2';g.fillRect(0,0,w,h);for(let i=0;i<1400;i++){g.strokeStyle=`rgba(${Math.random()<.6?'255,255,255':'185,180,172'},${rnd(.15,.4)})`;g.lineWidth=rnd(.4,1.2);g.beginPath();const x=rnd(0,w),y=rnd(0,h),a=rnd(0,6.3),l=rnd(4,16);g.moveTo(x,y);g.quadraticCurveTo(x+rnd(-8,8),y+rnd(-8,8),x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke()}});
+const cottonB=tx(256,256,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);for(let i=0;i<500;i++){const x=rnd(0,w),y=rnd(0,h),r=rnd(4,18),gr2=g.createRadialGradient(x,y,0,x,y,r);gr2.addColorStop(0,`rgba(255,255,255,${rnd(.2,.5)})`);gr2.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr2;g.fillRect(x-r,y-r,2*r,2*r)}},1);
+const pomT=tx(256,256,(g,w,h)=>{g.fillStyle='#6a1712';g.fillRect(0,0,w,h);for(let i=0;i<4000;i++){g.fillStyle=['#9c2d22','#4a0d0a','#b6492a','#7f2016','#c86a3a'][i%5];g.beginPath();g.arc(rnd(0,w),rnd(0,h),rnd(.6,2.2),0,7);g.fill()}});
+const pomB=tx(256,256,(g,w,h)=>{g.fillStyle='#777';g.fillRect(0,0,w,h);for(let i=0;i<4000;i++){g.fillStyle=Math.random()<.5?'#fff':'#222';g.beginPath();g.arc(rnd(0,w),rnd(0,h),rnd(.6,2.4),0,7);g.fill()}},1);
+const pviT=tx(256,200,(g,w,h)=>{const gg=g.createLinearGradient(0,0,w,h);gg.addColorStop(0,'#8a2f7b');gg.addColorStop(1,'#6e2264');g.fillStyle=gg;g.fillRect(0,0,w,h);for(let i=0;i<600;i++){g.fillStyle=`rgba(${Math.random()<.5?'200,120,190':'60,10,50'},.15)`;g.fillRect(rnd(0,w),rnd(0,h),rnd(2,6),rnd(2,6))}g.strokeStyle='rgba(230,170,220,.5)';for(let x=0;x<w;x+=11){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}for(let y=0;y<h;y+=11){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}});
+const gauzeT=tx(256,256,(g,w,h)=>{g.strokeStyle='rgba(252,251,247,1)';g.lineWidth=2.2;for(let x=2;x<w;x+=10){g.beginPath();g.moveTo(x+rnd(-.6,.6),0);g.lineTo(x+rnd(-.6,.6),h);g.stroke()}for(let y=2;y<h;y+=10){g.beginPath();g.moveTo(0,y+rnd(-.6,.6));g.lineTo(w,y+rnd(-.6,.6));g.stroke()}});
+const dhtT=tx(128,160,(g,w,h)=>{g.fillStyle='#f3f3ef';g.fillRect(0,0,w,h);for(let r=0;r<9;r++)for(let c=0;c<5;c++){g.fillStyle='#8e9497';g.fillRect(12+c*22,12+r*16,14,9);g.fillStyle='#5f6467';g.fillRect(12+c*22,12+r*16,14,3)}});
+const dhtB=tx(128,160,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.fillStyle='#000';for(let r=0;r<9;r++)for(let c=0;c<5;c++)g.fillRect(12+c*22,12+r*16,14,9)},1);
+const meshT=tx(256,128,(g,w,h)=>{g.fillStyle='#d6d9dc';g.fillRect(0,0,w,h);for(let y=3;y<h;y+=6)for(let x=(y%12?3:6);x<w;x+=6){g.fillStyle='#3a3d40';g.beginPath();g.arc(x,y,1.8,0,7);g.fill()}});
+const bbT=tx(512,344,(g,w,h)=>{g.fillStyle='#f6f4ef';g.fillRect(0,0,w,h);[[14,'#d43a2f'],[60,'#2f5fd4'],[h-60,'#d43a2f'],[h-14,'#2f5fd4']].forEach(([y,c])=>{g.fillStyle=c;g.fillRect(14,y-1.5,w-28,3)});
+  g.fillStyle='#d9d4ca';g.fillRect(0,h/2-7,w,14);g.fillStyle='#bdb7ab';g.fillRect(0,h/2-2,w,4);
+  const hole=(x,y)=>{g.fillStyle='#d8d3c9';g.fillRect(x-3.2,y-3.2,6.4,6.4);g.fillStyle='#3e3a35';g.fillRect(x-2,y-2,4,4)};
+  for(let x=20;x<w-14;x+=13){[26,38,h-38,h-26].forEach(y=>{if((x/13|0)%6)hole(x,y)});for(let r=0;r<5;r++){hole(x,84+r*13);hole(x,h/2+28+r*13)}}});
+const bbB=tx(512,344,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.fillStyle='#000';g.fillRect(0,h/2-3,w,6);for(let x=20;x<w-14;x+=13){[26,38,h-38,h-26].forEach(y=>g.fillRect(x-2,y-2,4,4));for(let r=0;r<5;r++){g.fillRect(x-2,84+r*13-2,4,4);g.fillRect(x-2,h/2+28+r*13-2,4,4)}}},1);
+const unoT=tx(512,394,(g,w,h)=>{g.fillStyle='#0e8a8f';g.fillRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=2;g.strokeRect(150,150,270,80);g.strokeRect(30,90,90,80);
+  g.fillStyle='rgba(255,255,255,.8)';for(let i=0;i<14;i++){g.fillRect(170+i*16,62,8,3);g.fillRect(200+i*14,h-60,7,3)}
+  g.strokeStyle='rgba(0,60,62,.6)';g.lineWidth=1.5;for(let i=0;i<40;i++){g.beginPath();let x=rnd(40,w-40),y=rnd(40,h-40);g.moveTo(x,y);x+=rnd(-60,60);g.lineTo(x,y);y+=rnd(-40,40);g.lineTo(x,y);g.stroke()}});
+const hdrT=tx(256,16,(g,w,h)=>{g.fillStyle='#161618';g.fillRect(0,0,w,h);g.fillStyle='#000';for(let x=4;x<w;x+=12.8)g.fillRect(x,4,7,8);g.fillStyle='#3a3a3e';for(let x=4;x<w;x+=12.8)g.fillRect(x,4,7,2)});
+const capT=tx(256,256,(g,w,h)=>{g.fillStyle='#f2ead9';g.fillRect(0,0,w,h);for(let i=0;i<260;i++){const x=rnd(0,w),y=rnd(0,h),r=rnd(6,30),q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,`rgba(${Math.random()<.5?'255,252,244':'214,196,166'},${rnd(.15,.35)})`);q.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q;g.fillRect(x-r,y-r,2*r,2*r)}for(let i=0;i<120;i++){g.fillStyle='rgba(170,140,100,.18)';g.fillRect(rnd(0,w),rnd(0,h),rnd(1,3),rnd(1,3))}});
+const gillT=tx(512,16,(g,w,h)=>{g.fillStyle='#d8c19c';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=3.2){g.fillStyle=Math.random()<.5?'rgba(120,90,60,.45)':'rgba(255,240,215,.3)';g.fillRect(x,0,1.2,h)}});
+const waxB=tx(256,256,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);for(let i=0;i<60;i++){g.strokeStyle=`rgba(${Math.random()<.5?'255,255,255':'0,0,0'},.18)`;g.lineWidth=rnd(1,3);g.beginPath();const x=rnd(0,w),y=rnd(0,h);g.moveTo(x,y);g.lineTo(x+rnd(-90,90),y+rnd(-90,90));g.stroke()}},1);
+
+const cache={};const rep=(b,k,u,v)=>{const key=k+u.toFixed(2)+','+v.toFixed(2);if(!cache[key]){const t=b.clone();t.needsUpdate=true;t.repeat.set(u,v);cache[key]=t}return cache[key]};
+
+const mat=o=>{const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.8,metalness:0},o));m.transparent=true;m.userData.bo=o.opacity??1;return m};
+const mesh=(geo,m)=>{const x=new THREE.Mesh(geo,m);x.castShadow=x.receiveShadow=true;return x};
+const box=(w,h,d,m)=>mesh(new THREE.BoxGeometry(w,h,d),m);
+const rbox=(w,h,d,r,m)=>mesh(new THREE.RoundedBoxGeometry(w,h,d,3,r),m);
+const cyl=(rt,rb,h,m,seg=32,open=false)=>mesh(new THREE.CylinderGeometry(rt,rb,h,seg,1,open),m);
+function cardBox(w,h,d){const dims=[w,h,d],mn=Math.min(w,h,d),uv=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+  return mesh(new THREE.BoxGeometry(w,h,d),uv.map(([u,v],i)=>dims[i>>1]===mn?mat({map:rep(kraftT,'k',u/12,v/12),bumpMap:rep(kraftB,'kb',u/12,v/12),bumpScale:.015,roughness:.92}):u>=v?mat({map:rep(fluteH,'h',u/2.4,1),bumpMap:rep(fluteHB,'hb',u/2.4,1),bumpScale:.03,roughness:1}):mat({map:rep(fluteV,'v',1,v/2.4),bumpMap:rep(fluteVB,'vb',1,v/2.4),bumpScale:.03,roughness:1})))}
+const cotM=(w,h)=>mat({color:0xffffff,map:rep(cottonT,'c',w/6,h/6),bumpMap:rep(cottonB,'cb',w/6,h/6),bumpScale:.06,roughness:1});
+function cottonBox(w,h,d,x,y,z){const g=new THREE.BoxGeometry(w,h,d,Math.ceil(w*2),Math.ceil(h*2),Math.ceil(d*2));const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const a=p.getX(i)+x,b=p.getY(i)+y,c=p.getZ(i)+z,n=Math.sin(a*2.1+b*1.3)*Math.cos(c*1.9-b*.7)+.6*Math.sin(a*4.7-c*3.9+b*2.3)+.3*Math.sin(a*9.1+c*8.3);p.setXYZ(i,p.getX(i)+n*.1,p.getY(i)+n*.16,p.getZ(i)+n*.1)}
+  g.computeVertexNormals();const m=mesh(g,cotM(w,h));m.position.set(x,y,z);
+  const tg=new THREE.IcosahedronGeometry(1,2),n=Math.round(w*d/1.6);for(let i=0;i<n;i++){const t=mesh(tg,m.material);t.scale.set(rnd(.35,.7),rnd(.18,.32),rnd(.35,.7));t.position.set(rnd(-w/2+.3,w/2-.3),h/2-.02,rnd(-d/2+.3,d/2-.3));t.rotation.y=rnd(0,6);m.add(t)}
+  return m}
+
+/* parts */
+const P={},order=[];
+const part=(id,name,sub)=>{const p={id,name,sub,movers:[],meshes:[],t:0,o:1,anchor:null};P[id]=p;order.push(p);return p};
+const add=(p,parent,obj,off)=>{parent.add(obj);p.movers.push({obj,home:obj.position.clone(),off:off||V(0,0,0)});obj.traverse(o=>{if(o.isMesh){o.userData.part=p;p.meshes.push(o)}});return obj};
+const anchor=(p,obj,x,y,z)=>{const a=new THREE.Object3D();a.position.set(x,y,z);obj.add(a);p.anchor=a};
+const pin=(obj,x,y,z)=>{const a=new THREE.Object3D();a.position.set(x,y,z);obj.add(a);return a};
+const grp=(x,y,z)=>{const g=new THREE.Group();g.position.set(x,y,z);return g};
+const at=(m,x,y,z)=>{m.position.set(x,y,z);return m};
+
+// outer enclosure
+const outer=part('outer','Outer enclosure','B-C corrugated cardboard, 20 × 20 × 9 cm');
+add(outer,S,at(cardBox(18.4,.8,18.4),0,.4,0));
+add(outer,S,at(cardBox(20,9,.8),0,4.5,-9.6),V(0,0,-7));
+let m=add(outer,S,at(cardBox(20,9,.8),0,4.5,9.6),V(0,0,7));anchor(outer,m,5,-1.5,.45);
+const leftWall=add(outer,S,at(cardBox(.8,9,18.4),-9.6,4.5,0),V(-7,0,0));
+add(outer,S,at(cardBox(.8,9,18.4),9.6,4.5,0),V(7,0,0));
+
+// lid
+const lid=part('lid','Lid','Cardboard, with a 4.5 × 3.5 cm window');
+const lidP=grp(0,9,-10);lidP.rotation.x=-1.75;
+[[20,9.25,0,4.625],[20,7.25,0,16.375],[7.75,3.5,-6.125,11],[7.75,3.5,6.125,11]].forEach(([w,d,x,z])=>lidP.add(at(cardBox(w,.8,d),x,.4,z)));
+lidP.add(at(cardBox(20,2.2,.8),0,-1.1,18.6));
+add(lid,S,lidP,V(0,9,-8));anchor(lid,lidP,6.5,-.05,9);
+
+// PVI film
+const pvi=part('pvi','PVI film','Eggplant anthocyanin–starch pH indicator');
+const pg=grp(0,0,11);
+m=mesh(new THREE.BoxGeometry(4.6,.08,3.6),mat({map:pviT,roughness:.45}));m.position.y=.4;pg.add(m);
+m=mesh(new THREE.PlaneGeometry(6,5),mat({map:rep(gauzeT,'g',1.6,1.3),side:THREE.DoubleSide,alphaTest:.35,roughness:1,color:0xfdfcf8}));m.rotation.x=-Math.PI/2;m.position.y=-.06;m.castShadow=false;pg.add(m);
+add(pvi,lidP,pg,V(0,-3.4,0));anchor(pvi,pg,1.2,-.1,.6);
+
+// microperforations
+const perf=part('perf','Microperforations','5 pores, 1 mm each (enlarged)');
+const fg=grp(0,0,0),holes=[];const holeM=mat({color:0x1e140e,roughness:1}),rimM=mat({color:0x8a6038,roughness:1});
+[[-6.5,4.5],[6,3.8],[-7.2,15.6],[6.8,16.2],[.5,17.6]].forEach(([x,z])=>{const h=new THREE.Group();h.add(cyl(.3,.3,.86,holeM,20));const r1=mesh(new THREE.TorusGeometry(.33,.05,8,24),rimM);r1.rotation.x=Math.PI/2;r1.position.y=-.43;h.add(r1);h.position.set(x,.4,z);fg.add(h);holes.push(h)});
+add(perf,lidP,fg);anchor(perf,fg,6,-.05,3.8);
+
+// cotton
+const cot=part('cotton','Recycled cotton insulation','Fills the gap between the boxes');
+[[18.4,7.1,1.7,0,4.35,-8.35,V(0,3,-3.5)],[18.4,7.1,1.7,0,4.35,8.35,V(0,3,3.5)],[1.7,7.1,15,-8.35,4.35,0,V(-3.5,3,0)],[1.7,7.1,15,8.35,4.35,0,V(3.5,3,0)],[15,1,15,0,1.3,0,V(0,3,0)]].forEach(([w,h,d,x,y,z,o],i)=>{const c=cottonBox(w,h,d,x,y,z);add(cot,S,c,o);if(i===3)anchor(cot,c,0,3.6,3.5)});
+
+// inner box
+const inn=part('inner','Inner box','B-C corrugated cardboard, 15 × 15 × 6 cm');
+const ig=grp(0,0,0);
+[[13.4,.8,13.4,0,2.2,0],[.8,6,15,-7.1,4.8,0],[.8,6,15,7.1,4.8,0],[13.4,6,.8,0,4.8,-7.1],[13.4,6,.8,0,4.8,7.1]].forEach(([w,h,d,x,y,z])=>ig.add(at(cardBox(w,h,d),x,y,z)));
+add(inn,S,ig,V(0,6,0));anchor(inn,ig,7.5,6.6,3);
+
+// wax paper (slightly crinkled)
+const wax=part('wax','Wax paper lining','Covers the inner base and walls');
+const wg=grp(0,0,0);
+const crinkle=(w,h)=>{const g=new THREE.PlaneGeometry(w,h,24,12),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);p.setZ(i,.025*Math.sin(x*3.1+y*1.7)+.02*Math.sin(x*7.3-y*5.9))}g.computeVertexNormals();return g};
+const wm=()=>mat({color:0xfbfaf5,roughness:.28,opacity:.93,side:THREE.DoubleSide,bumpMap:waxB,bumpScale:.02});
+m=mesh(crinkle(13.3,13.3),wm());m.rotation.x=-Math.PI/2;m.position.y=2.64;wg.add(m);
+[[0,-6.64,0],[0,6.64,Math.PI],[-6.64,0,Math.PI/2],[6.64,0,-Math.PI/2]].forEach(([x,z,r])=>{const w=mesh(crinkle(13.3,5.1),wm());w.position.set(x,5.2,z);w.rotation.y=r;wg.add(w)});
+add(wax,S,wg,V(0,9,0));anchor(wax,wg,-4.8,2.7,5.4);
+
+// pomegranate film: round disc with a soft rim
+const pom=part('pom','Pomegranate peel film','Starch-based antioxidant layer');
+const pomG=grp(0,2.68,0);
+m=mesh(new THREE.CylinderGeometry(4.7,4.75,.2,96),[mat({color:0x5a130f,roughness:1}),mat({map:rep(pomT,'p',2,2),bumpMap:rep(pomB,'pb',2,2),bumpScale:.05,roughness:.95}),mat({color:0x5a130f})]);m.position.y=.1;pomG.add(m);
+m=mesh(new THREE.TorusGeometry(4.7,.1,10,96),mat({color:0x6e1a13,roughness:1}));m.rotation.x=Math.PI/2;m.position.y=.1;pomG.add(m);
+add(pom,S,pomG,V(0,11.5,0));anchor(pom,pomG,-4.1,.2,1.6);
+
+// mushrooms: lathe-turned caps, gills and stems
+const mush=part('mush','Mushrooms','Preserved food sample');
+const mg=grp(0,2.88,0);
+const L2=a=>a.map(([x,y])=>new THREE.Vector2(x,y));
+const capG=new THREE.LatheGeometry(L2([[0,.8],[.2,.79],[.42,.74],[.62,.64],[.78,.5],[.9,.33],[.97,.18],[1,.07],[.98,0],[.92,-.04],[.86,-.05]].reverse()),64);
+const gillG=new THREE.LatheGeometry(L2([[.86,-.045],[.72,.02],[.55,.07],[.34,.1]]),64);
+const stemG=new THREE.LatheGeometry(L2([[0,-.7],[.33,-.7],[.38,-.62],[.37,-.4],[.33,-.15],[.32,.1],[0,.1]]),40);
+const capM=mat({map:capT,roughness:.55,color:0xffffff}),gillM=mat({map:gillT,roughness:.95,side:THREE.DoubleSide}),stemM=mat({color:0xf0e6d4,roughness:.7});
+const shroom=r=>{const s=new THREE.Group();s.add(mesh(capG,capM),mesh(gillG,gillM),mesh(stemG,stemM));s.scale.setScalar(r);return s};
+[[-2.1,-1.6,1.55,0],[1.3,-2.5,1.45,0],[3,.8,1.4,0],[-.5,1.4,1.65,0],[-3.1,2.9,1.2,1],[1.9,3.3,1.3,0],[4.1,-2.9,1.15,1]].forEach(([x,z,r,lie],i)=>{const s=shroom(r);
+  if(lie){s.rotation.set(0,i*1.3,1.35);s.position.set(x,r*.9,z)}else{s.rotation.set((i%2?.08:-.06),i*1.7,(i%3?.06:-.08));s.position.set(x,r*.7,z)}mg.add(s)});
+add(mush,S,mg,V(0,14,0));anchor(mush,mg,-.5,2.4,1.4);
+
+// shared electronics materials
+const pcbM=()=>mat({color:0x1f4fae,roughness:.45}),gold=mat({color:0xd8b45a,metalness:.9,roughness:.3}),blk=mat({color:0x19191b,roughness:.5}),slv=mat({color:0xd2d5d8,metalness:.9,roughness:.25}),wht=mat({color:0xf3f3ef,roughness:.5});
+const header=(g,n,x,y,z,pitch=.25)=>{g.add(at(box(n*pitch,.25,.25,blk),x,y,z));const ps=[];for(let i=0;i<n;i++){const px=x-(n-1)*pitch/2+i*pitch;g.add(at(box(.06,.55,.06,gold),px,y+.3,z));ps.push(px)}return ps};
+
+// DHT22
+const dht=part('dht','DHT22 sensor','Humidity and temperature');
+const dg=grp(-3.4,5.5,-6.5);
+dg.add(rbox(2.6,3.6,.16,.05,pcbM()));
+m=rbox(2,2.6,.9,.1,[wht,wht,wht,wht,mat({map:dhtT,bumpMap:dhtB,bumpScale:.04,roughness:.5}),wht]);m.position.set(0,-.3,.53);dg.add(m);
+const dpx=header(dg,3,0,1.95,0,.42);const dPins=dpx.map(x=>pin(dg,x,2.45,0));
+add(dht,S,dg,V(-1.5,12,-6));anchor(dht,dg,0,-.3,1);
+
+// MQ135
+const mq=part('mq','MQ135 sensor','Air quality (ppm)');
+const qg=grp(1.6,5.8,-6.5);qg.add(rbox(3.2,2.6,.16,.05,pcbM()));
+m=cyl(1.2,1.25,.32,mat({color:0x5e3e24,roughness:.6}));m.rotation.x=Math.PI/2;m.position.z=.24;qg.add(m);
+m=cyl(.75,.75,1.2,blk);m.rotation.x=Math.PI/2;m.position.z=.95;qg.add(m);
+m=cyl(1.02,1.02,1.25,mat({map:rep(meshT,'m',2,1),metalness:.85,roughness:.32}),48,true);m.rotation.x=Math.PI/2;m.position.z=.95;qg.add(m);
+m=mesh(new THREE.CircleGeometry(1.02,48),mat({map:rep(meshT,'m2',1,1),metalness:.85,roughness:.32}));m.position.z=1.575;qg.add(m);
+m=mesh(new THREE.TorusGeometry(1.02,.07,10,48),slv);m.position.z=1.575;qg.add(m);
+m=mesh(new THREE.TorusGeometry(1.02,.07,10,48),slv);m.position.z=.36;qg.add(m);
+qg.add(at(box(.65,.65,.45,mat({color:0x2860c9,roughness:.4})),1.15,-.75,.3),at(box(.4,.08,.05,wht),1.15,-.75,.54),at(box(.08,.4,.05,wht),1.15,-.75,.54),at(box(.18,.12,.12,mat({color:0xd83a2f,emissive:0x400000})),-1.25,-.95,.14),at(box(.18,.12,.12,mat({color:0x2fbf5a})),-1.25,-.65,.14));
+const qpx=header(qg,4,0,1.45,0,.42);const qPins=qpx.map(x=>pin(qg,x,1.95,0));
+add(mq,S,qg,V(1.5,12,-6));anchor(mq,qg,.3,.2,1.6);
+
+// Arduino Uno
+const ard=part('ard','Arduino Uno','Stores code, reads the sensors');
+const ag=grp(-17.5,0,-3.4);
+ag.add(at(rbox(6.9,.16,5.3,.06,mat({map:unoT,roughness:.45})),0,.55,0));
+[[-3.1,-2.3],[3.1,-2.3],[-3.1,2.3],[3.1,2.3]].forEach(([x,z])=>ag.add(at(cyl(.18,.18,.47,wht,12),x,.235,z)));
+const hM=mat({color:0x18181a,roughness:.5,map:hdrT});
+[[2.6,-.9,-2.35],[2.1,1.95,-2.35],[2,-.3,2.35],[1.6,1.95,2.35]].forEach(([w,x,z])=>{const h=box(w,.8,.26,[blk,blk,mat({map:rep(hdrT,'hd'+w,w/3.2,1),roughness:.5}),blk,blk,blk]);ag.add(at(h,x,1.03,z))});
+ag.add(at(box(1.7,1.1,1.25,slv),-3.05,1.18,-1.3),at(box(.05,.55,.8,blk),-3.92,1.2,-1.3));
+ag.add(at(rbox(1.45,1.1,.95,.08,blk),-3.05,1.18,1.6));m=cyl(.25,.25,.1,mat({color:0x050505}),16);m.rotation.z=Math.PI/2;ag.add(at(m,-3.79,1.2,1.6));
+ag.add(at(box(3.5,.32,.78,blk),1.2,.82,.9));for(let i=0;i<14;i++){const x=1.2-1.62+i*.25;ag.add(at(box(.07,.2,.12,slv),x,.74,.9-.45),at(box(.07,.2,.12,slv),x,.74,.9+.45))}
+ag.add(at(box(.38,.06,.08,mat({color:0xc9c9c9,metalness:.4,roughness:.5})),1.2,.99,.6));
+ag.add(at(rbox(.95,.36,.38,.12,slv),-.5,.82,-.7));
+[[-1.9,1.95],[-1.25,1.95]].forEach(([x,z])=>{ag.add(at(cyl(.28,.28,.6,mat({color:0x22264a,roughness:.4}),20),x,.93,z),at(cyl(.27,.27,.02,slv,20),x,1.24,z))});
+ag.add(at(box(.55,.22,.55,slv),-2.6,.74,-2.25),at(cyl(.16,.16,.16,mat({color:0xc8322a,roughness:.4}),16),-2.6,.92,-2.25));
+ag.add(at(box(.75,.1,.75,blk),-1.85,.68,-1),at(box(.7,.1,.7,blk),2.3,.68,-.9));
+for(let r=0;r<2;r++)for(let c=0;c<3;c++)ag.add(at(box(.06,.45,.06,slv),3.15+r*.25,.85,.4+c*.25));
+const aPins=[0,1,2,3].map(i=>pin(ag,1.45+i*.25,1.46,2.35));
+add(ard,S,ag,V(-7,0,-3));anchor(ard,ag,1,.95,0);
+
+// breadboard
+const bb=part('bb','Breadboard','Solderless connections');
+const bg=grp(-17.5,0,4.6);const sd=mat({color:0xefece5,roughness:.55});
+bg.add(at(rbox(8.2,.9,5.5,.12,[sd,sd,mat({map:bbT,bumpMap:bbB,bumpScale:.04,roughness:.55}),sd,sd,sd]),0,.45,0));
+const bJ=[0,1,2,3].map(j=>pin(bg,-2.6+j*.42,.92,-1.85));
+const bS=[0,1,2,3,4,5].map(i=>pin(bg,1.5+i*.42,.92,-1.2));
+add(bb,S,bg,V(-7,0,4));anchor(bb,bg,-1.5,.95,1.6);
+
+// jumper wires with connector housings
+const wires=part('wires','Jumper wires','Link sensors, breadboard and Arduino');
+const RED=0xd23a2f,YEL=0xe8b923,BLK=0x2a2a2a,GRN=0x2f9a4a;
+const conG=new THREE.BoxGeometry(.26,.26,.75);conG.translate(0,0,-.375);
+const W=[[bS[0],dPins[0],RED,1],[bS[1],dPins[1],YEL,1],[bS[2],dPins[2],BLK,1],[bS[3],qPins[0],RED,1],[bS[4],qPins[1],BLK,1],[bS[5],qPins[3],GRN,1],[aPins[0],bJ[0],RED,0],[aPins[1],bJ[1],BLK,0],[aPins[2],bJ[2],YEL,0],[aPins[3],bJ[3],GRN,0]]
+  .map(([a,b,c,long])=>{const w=mesh(new THREE.BufferGeometry(),mat({color:c,roughness:.38}));const cm=mat({color:0x161616,roughness:.45});const ca=mesh(conG,cm),cb=mesh(conG,cm);
+    [w,ca,cb].forEach(x=>{x.userData.part=wires;wires.meshes.push(x);S.add(x)});return{a,b,w,ca,cb,long}});
+const pa=V(0,0,0),pb=V(0,0,0),tn=V(0,0,0),Z=V(0,0,1);const midW=V(0,0,0);let built=false;
+function buildWires(){const wx=leftWall.position.x,ty=Math.max(9.6,(P.dht.t+P.mq.t)*3+9.6);
+  W.forEach((o,i)=>{o.a.getWorldPosition(pa);o.b.getWorldPosition(pb);let pts;
+    if(o.long){const z=-3.6+i*.32;pts=[pa.clone(),pa.clone().add(V(0,1.3,0)),pa.clone().add(V(1,2.2,0)),V(wx-1.4,ty+.6,z),V(wx+1.6,ty+.9,z-.6),V((wx+pb.x)/2+2,Math.max(ty,pb.y+2),(z+pb.z)/2+.6),pb.clone().add(V(0,2.2,.9)),pb.clone().add(V(0,1.1,0)),pb.clone()]}
+    else pts=[pa.clone(),pa.clone().add(V(0,1,0)),pa.clone().add(V(.2,1.9,.6)),pb.clone().add(V(0,1.9,-.5)),pb.clone().add(V(0,1,0)),pb.clone()];
+    const cur=new THREE.CatmullRomCurve3(pts,false,'centripetal');o.w.geometry.dispose();o.w.geometry=new THREE.TubeGeometry(cur,o.long?110:40,.085,10,false);
+    o.ca.position.copy(pa).add(V(0,.75,0));o.ca.quaternion.setFromUnitVectors(Z,V(0,-1,0));o.cb.position.copy(pb).add(V(0,.75,0));o.cb.quaternion.setFromUnitVectors(Z,V(0,-1,0));
+    if(i===1)midW.copy(cur.getPoint(.36))});built=true}
+wires.anchorFn=v=>v.copy(midW);
+
+/* give every part its own materials so fading one part never fades another */
+order.forEach(p=>{const mp=new Map(),c=mm=>{if(!mp.has(mm))mp.set(mm,mm.clone());return mp.get(mm)};p.meshes.forEach(x=>{x.material=Array.isArray(x.material)?x.material.map(c):c(x.material)})});
+
+/* labels, dots, tooltip */
+const NS='http://www.w3.org/2000/svg';
+order.forEach(p=>{const mEl=document.querySelector(`[data-part="${p.id}"] .m`);p.mat=mEl?mEl.textContent:'';
+  p.path=document.createElementNS(NS,'path');p.circ=document.createElementNS(NS,'circle');p.circ.setAttribute('r',4.5);svg.append(p.path,p.circ);
+  p.lab=document.createElement('button');p.lab.className='lab';p.lab.innerHTML=`<b>${p.name}</b><span>${p.sub}</span><em></em>`;
+  p.dot=document.createElement('button');p.dot.className='dot';p.dot.setAttribute('aria-label',p.name);
+  p.lab.onclick=p.dot.onclick=()=>select(p.id);
+  p.lab.onmouseenter=()=>hover(p);p.lab.onmouseleave=()=>hover(null);
+  const showT=()=>{hover(p);tipAt(p.name,p.sx,p.sy)},hideT=()=>{hover(null);tip.style.display='none'};
+  p.dot.onmouseenter=showT;p.dot.onfocus=showT;p.dot.onmouseleave=hideT;p.dot.onblur=hideT;
+  labs.append(p.lab,p.dot)});
+function tipAt(text,x,y){tip.textContent=text;tip.style.display='block';const w=tip.offsetWidth;tip.style.transform=`translate(${Math.min(Math.max(8,x-w/2),Wd-w-8)}px,${Math.max(8,y-44)}px)`}
+
+/* state */
+let focus=null,ex=0,chase=0,busy=false,spinOn=!reduce,idleT,lockUntil=0,hov=null,Wd=1,Ht=1,mobile=false,full=false;
+const ctx={pvi:['lid'],perf:['lid'],wires:['ard','bb','dht','mq'],dht:['wires','mq'],mq:['wires','dht'],ard:['wires','bb'],bb:['wires','ard'],wax:['inner'],mush:['pom'],pom:['inner']};
+const eachMat=(o,f)=>[].concat(o.material).forEach(f);
+function hover(p){if(hov===p)return;if(hov)hov.meshes.forEach(x=>eachMat(x,mm=>mm.emissive.setHex(0)));hov=p;if(p)p.meshes.forEach(x=>eachMat(x,mm=>mm.emissive.setHex(0x2a1a10)));cv.style.cursor=p?'pointer':''}
+
+const cards=[...document.querySelectorAll('[data-part]')];const wholeB=document.getElementById('whole');
+function setFocus(id){id=id||null;if(id===focus)return;focus=id;chase=100;wholeB.classList.toggle('hl',!!focus)}
+function mark(c){cards.forEach(x=>x.classList.toggle('on',x===c))}
+function onScroll(){if(full||performance.now()<lockUntil)return;const probe=innerHeight*(mobile?.79:.5);let act=null;for(const c of cards){const r=c.getBoundingClientRect();if(r.top<=probe&&r.bottom>probe){act=c;break}}
+  if(!act)return;mark(act);setFocus(act.dataset.part)}
+addEventListener('scroll',()=>requestAnimationFrame(onScroll),{passive:true});
+function select(id){tip.style.display='none';if(full){setFocus(id);return}const c=cards.find(c=>c.dataset.part===id);if(!c)return;lockUntil=performance.now()+1100;mark(c);setFocus(id);
+  c.scrollIntoView({behavior:reduce?'auto':'smooth',block:mobile?'end':'center'});setTimeout(onScroll,1150)}
+const home=V(.45,.85,.8).normalize();
+function whole(){tip.style.display='none';setFocus(null);chase=110;busy=false;const dd=cam.position.distanceTo(ctl.target);cam.position.copy(ctl.target).add(home.clone().multiplyScalar(dd));
+  if(!full){lockUntil=performance.now()+1200;mark(cards[0]);scrollTo({top:0,behavior:reduce?'auto':'smooth'})}}
+wholeB.onclick=whole;
+
+/* controls */
+const exI=document.getElementById('ex'),spinB=document.getElementById('spin'),fsB=document.getElementById('fs');
+exI.oninput=()=>{ex=exI.value/100;chase=60};
+spinB.setAttribute('aria-pressed',spinOn);spinB.onclick=()=>{spinOn=!spinOn;spinB.setAttribute('aria-pressed',spinOn)};
+const dolly=f=>{const d=cam.position.clone().sub(ctl.target).multiplyScalar(f);if(d.length()>ctl.minDistance&&d.length()<ctl.maxDistance)cam.position.copy(ctl.target).add(d);chase=0};
+document.getElementById('zi').onclick=()=>dolly(.8);document.getElementById('zo').onclick=()=>dolly(1.25);
+function setFull(on){full=on;view.classList.toggle('full',on);document.body.classList.toggle('full',on);fsB.textContent=on?'Exit full screen':'Full screen';chase=80;
+  try{if(on&&!document.fullscreenElement&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}
+  if(!on)setTimeout(onScroll,60)}
+fsB.onclick=()=>setFull(!full);
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&full)setFull(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&full)setFull(false)});
+ctl.addEventListener('start',()=>{busy=true;chase=0;clearTimeout(idleT)});
+ctl.addEventListener('end',()=>{clearTimeout(idleT);idleT=setTimeout(()=>busy=false,3500)});
+view.addEventListener('wheel',e=>{if(!e.ctrlKey&&!full)e.stopPropagation()},{capture:true,passive:true});
+
+/* picking */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
+const pick=e=>{const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam);
+  const hit=ray.intersectObjects(order.flatMap(p=>p.o>.5?p.meshes:[]),false)[0];return hit&&hit.object.userData.part};
+cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+cv.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6){const p=pick(e);if(p)select(p.id)}down=null});
+cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons){tip.style.display='none';return}const p=pick(e)||null;hover(p);const r=view.getBoundingClientRect();if(p)tipAt(p.name,e.clientX-r.left,e.clientY-r.top+8);else tip.style.display='none'});
+cv.addEventListener('pointerleave',()=>{hover(null);tip.style.display='none'});
+
+/* sizing */
+const size=()=>{Wd=view.clientWidth;Ht=view.clientHeight;mobile=innerWidth<900;R.setSize(Wd,Ht,false);cam.aspect=Wd/Ht;cam.updateProjectionMatrix();svg.setAttribute('viewBox',`0 0 ${Wd} ${Ht}`)};
+const ro=new ResizeObserver(size);ro.observe(view);size();
+
+/* camera framing */
+const bx=new THREE.Box3(),tb=new THREE.Box3(),sp=new THREE.Sphere(),goal=V(0,0,0);
+function frame(){bx.makeEmpty();(focus?[P[focus]]:order).forEach(p=>p.meshes.forEach(x=>{if(x.geometry.attributes.position){tb.setFromObject(x);bx.union(tb)}}));
+  if(bx.isEmpty())return;bx.getBoundingSphere(sp);goal.copy(sp.center);
+  const fit=sp.radius/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))/Math.min(1,cam.aspect*.9);
+  const dist=focus?THREE.MathUtils.clamp(fit*1.3,22,90):fit*(mobile?.95:1.02);
+  const dl=goal.clone().sub(ctl.target).multiplyScalar(.08);ctl.target.add(dl);cam.position.add(dl);const d=cam.position.clone().sub(ctl.target);const L=d.length();d.setLength(L+(dist-L)*.08);cam.position.copy(ctl.target).add(d)}
+cam.position.copy(V(-4,4,0)).add(home.clone().multiplyScalar(80));ctl.target.set(-4,4,0);
+
+/* labels layout */
+const v3=V(0,0,0);
+const scr=p=>{p.anchorFn?p.anchorFn(v3):p.anchor.getWorldPosition(v3);v3.project(cam);p.sx=(v3.x+1)/2*Wd;p.sy=(1-v3.y)/2*Ht;return{x:p.sx,y:p.sy,ok:v3.z<1}};
+function layout(){const wide=Wd>=820&&!focus,LW=196;
+  order.forEach(p=>{p.lab.style.display=p.dot.style.display='none';p.path.setAttribute('d','');p.circ.style.display='none';p.lab.classList.remove('solo','r');p.circ.classList.remove('on','faint')});
+  const all=order.map(p=>Object.assign(scr(p),{p})).filter(o=>o.ok);
+  all.forEach(o=>{const isF=focus===o.p.id,dim=focus&&!isF;if(dim&&o.p.o<.05)return;o.p.circ.setAttribute('cx',o.x);o.p.circ.setAttribute('cy',o.y);o.p.circ.style.display='';o.p.circ.classList.toggle('on',isF);o.p.circ.classList.toggle('faint',!!dim);o.p.dot.style.display='block';o.p.dot.style.transform=`translate(${o.x}px,${o.y}px)`});
+  if(focus){const o=all.find(o=>o.p.id===focus);if(!o)return;const left=o.x>Wd/2;const lw=Math.min(240,Wd*.5);
+    const e=o.p.lab;e.classList.add('solo');e.querySelector('em').textContent=o.p.mat;e.style.width=lw+'px';e.style.display='block';const eh=e.offsetHeight;
+    const lx=left?Math.max(12,o.x-lw-70):Math.min(Wd-lw-12,o.x+70),ly=THREE.MathUtils.clamp(o.y-eh-30,52,Ht-eh-80);
+    e.style.transform=`translate(${lx}px,${ly}px)`;o.p.path.setAttribute('d',`M${left?lx+lw:lx} ${ly+eh/2}L${o.x} ${o.y}`);return}
+  if(!wide)return;
+  const top=48,bot=Ht-86;const items=all.slice().sort((a,b)=>a.x-b.x),half=Math.ceil(items.length/2);
+  [items.slice(0,half),items.slice(half)].forEach((side,si)=>{side.sort((a,b)=>a.y-b.y);const n=side.length;if(!n)return;
+    side.forEach(o=>{const e=o.p.lab;e.querySelector('em').textContent='';e.style.width=LW+'px';e.style.display='block';o.h=e.offsetHeight+6});const tot=side.reduce((a,o)=>a+o.h,0),k=Math.min(1,(bot-top)/tot);
+    side.forEach((o,i)=>o.ly=Math.max(o.y-14,i?side[i-1].ly+side[i-1].h*k:top));for(let i=n-1;i>=0;i--)side[i].ly=Math.min(side[i].ly,i<n-1?side[i+1].ly-side[i].h*k:bot-side[i].h*k);
+    side.forEach(o=>{const e=o.p.lab;const lx=si?Wd-LW-16:16;if(!si)e.classList.add('r');e.style.transform=`translate(${lx}px,${o.ly}px)`;
+      const sx=si?lx-6:lx+LW+6,kx=si?sx-14:sx+14,y=o.ly+11;o.p.path.setAttribute('d',`M${sx} ${y}H${kx}L${o.x} ${o.y}`)})})}
+
+/* loop */
+document.getElementById('load').remove();
+const clock=new THREE.Clock();
+function tick(){requestAnimationFrame(tick);const tt=clock.getElapsedTime();let moved=false;
+  order.forEach(p=>{const gt=focus===p.id?1:ex;if(Math.abs(gt-p.t)>1e-4){p.t+=(gt-p.t)*(reduce?1:.09);moved=true}
+    p.movers.forEach(mv=>mv.obj.position.copy(mv.home).addScaledVector(mv.off,p.t));
+    const go=!focus||focus===p.id?1:(ctx[focus]||[]).includes(p.id)?.4:.1;
+    if(Math.abs(go-p.o)>1e-3){p.o+=(go-p.o)*(reduce?1:.12);p.meshes.forEach(x=>{x.castShadow=p.o>.6;eachMat(x,mm=>{mm.opacity=mm.userData.bo*p.o;mm.depthWrite=p.o>.6})})}});
+  holes.forEach(h=>{const s=focus==='perf'?1.5+.5*Math.sin(tt*4):1;h.scale.set(s,1,s)});
+  S.updateMatrixWorld();if(moved||!built)buildWires();
+  if(chase>0){frame();chase--}
+  ctl.autoRotate=spinOn&&!busy;ctl.update();R.render(S,cam);layout()}
+chase=100;tick();onScroll();
+}
+}
+</script>
+</body>
+</html>
